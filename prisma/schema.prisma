@@ -1,0 +1,167 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -------------------------------------------------------------
+// Inventory (Barang / Produk)
+// -------------------------------------------------------------
+model Product {
+  id          String   @id @default(uuid())
+  name        String
+  category    String   // e.g., "Benih", "Bibit", "Bahan Mentah"
+  sku         String?  @unique
+  unit        String   // e.g., "Kg", "Sak", "Pack"
+  stock       Int      @default(0)
+  costPrice   Float    @default(0.0)
+  price       Float    @default(0.0)
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  inventoryMovements InventoryMovement[]
+  saleItems          SaleItem[]
+}
+
+// -------------------------------------------------------------
+// Warehouse Movements (Masuk / Keluar Barang)
+// -------------------------------------------------------------
+model InventoryMovement {
+  id          String   @id @default(uuid())
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id])
+  type        String   // "IN" or "OUT"
+  quantity    Int
+  reason      String?  // e.g., "Pembelian", "Produksi", "Penjualan", "Rusak"
+  date        DateTime @default(now())
+  createdAt   DateTime @default(now())
+}
+
+// -------------------------------------------------------------
+// Sales (Penjualan)
+// -------------------------------------------------------------
+model Customer {
+  id        String   @id @default(uuid())
+  name      String
+  phone     String?
+  address   String?
+  sales     Sale[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Sale {
+  id           String     @id @default(uuid())
+  customerId   String?
+  customer     Customer?  @relation(fields: [customerId], references: [id])
+  customerName String?    // If no specific customer is linked
+  subtotal     Float      @default(0.0)
+  ppnRate      Float      @default(0.0)
+  ppnAmount    Float      @default(0.0)
+  pphRate      Float      @default(0.0)
+  pphAmount    Float      @default(0.0)
+  totalAmount  Float      @default(0.0)
+  status       String     @default("COMPLETED") // PENDING, COMPLETED, CANCELLED
+  saleDate     DateTime   @default(now())
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  items SaleItem[]
+}
+
+model SaleItem {
+  id        String  @id @default(uuid())
+  saleId    String
+  sale      Sale    @relation(fields: [saleId], references: [id])
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+  quantity  Int
+  price     Float
+}
+
+// -------------------------------------------------------------
+// Production (Produksi)
+// -------------------------------------------------------------
+model ProductionBatch {
+  id            String    @id @default(uuid())
+  batchNumber   String    @unique
+  variety       String    // Varietas jagung
+  status        String    @default("SURVEY") // SURVEY, PLANTED, TREATED, CERTIFIED, FAILED, HARVESTED
+
+  // 1. Survey Lahan
+  farmerName       String?
+  landLocation     String?
+  landArea         Float?
+  irrigationSystem String?
+
+  // 2. Penanaman
+  plantedDate      DateTime?
+  seedQuantity     Float?
+
+  // 3. Perawatan
+  treatments       ProductionTreatment[]
+
+  // 4. Sertifikasi
+  certificationDate    DateTime?
+  certCropCondition    String?
+  detaselingPercentage Float?
+  certificationPassed  Boolean?
+
+  // 5. Panen
+  harvestedDate DateTime?
+  harvestAge    Int?      // Usia panen otomatis (selisih hari)
+  grossYield    Float?    // Hasil panen kotor
+  sortingYield  Float?    // Hasil sortir
+  actualYield   Float?    // Hasil panen rill (grossYield - sortingYield)
+
+  // 6. Penerimaan Pabrik
+  factoryReceiptDate     DateTime?
+  factoryGrossWeight     Float?    // Timbang pabrik
+  factorySortingWeight   Float?    // Sortir pabrik
+  binEntryWeight         Float?    // Berat tongkol masuk bin
+  factoryMoistureContent Float?    // KA terima panen
+
+  // 7. Proses Bin
+  binEntryDate           DateTime?
+  binExitDate            DateTime?
+  binDurationHours       Float?
+  binMoistureContent     Float?    // Kadar Air / KA
+
+  // 8. Shelling Tongkol
+  shellingStartDate      DateTime?
+  shellingEndDate        DateTime?
+  shellingWeight         Float?    // Berat hasil shelling
+  seedLargeWeight        Float?    // Berat Benih Besar (BB)
+  seedSmallWeight        Float?    // Berat Benih Kecil (BK)
+  shellingRecovery       Float?    // Recovery %
+  shellingPurity         Float?    // Kemurnian %
+
+  notes         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model ProductionTreatment {
+  id            String          @id @default(uuid())
+  batchId       String
+  batch         ProductionBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  treatmentDate DateTime
+  cropCondition String
+  rouging       String
+  createdAt     DateTime        @default(now())
+  
+  fertilizers   TreatmentFertilizer[]
+}
+
+model TreatmentFertilizer {
+  id          String              @id @default(uuid())
+  treatmentId String
+  treatment   ProductionTreatment @relation(fields: [treatmentId], references: [id], onDelete: Cascade)
+  name        String
+  volume      Float
+  unit        String              // "Kg" atau "Liter"
+}
